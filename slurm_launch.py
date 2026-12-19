@@ -12,10 +12,7 @@ from utils import USER_CONFIG, extract_import_statement, get_user
 # ---------------------------------------------------------------------------
 # Slurm customization block
 #
-# Users on a new Slurm cluster should only need to edit this block. Path-like
-# values default to utils.USER_CONFIG, which itself can be configured through
-# utils.py or environment variables. Set a value here when this launcher should
-# use something different from utils.USER_CONFIG.
+# Override these settings from experiment scripts. Paths default to utils.USER_CONFIG.
 
 LOCAL_SLURM_CONFIG = {
     "repo_dir": None,
@@ -27,15 +24,8 @@ LOCAL_SLURM_CONFIG = {
     "slurm_exclude": None,
 }
 
-QUEUE_CONFIGS = {
-    # Stanford NLP cluster defaults.
-    "sphinx": {"account": "nlp", "partition": "sphinx"},
-    "jag": {"account": "nlp", "partition": "jag-standard"},
-    "miso": {"account": "miso", "partition": "miso,miso-lo"},
-    "aal": {"account": "aal", "partition": "aal"},
-    # Example for another cluster:
-    # "gpu": {"account": None, "partition": "gpu", "gpu_request": "gres"},
-}
+# Experiment scripts may register aliases or pass a partition directly.
+QUEUE_CONFIGS = {}
 
 # Optional shell commands inserted before `uv run`, useful on clusters that need
 # `module load ...` or a site-specific environment setup command.
@@ -168,12 +158,9 @@ def slurm_config_value(name):
 
 
 def queue_info(queue):
-    if queue not in QUEUE_CONFIGS:
-        raise ValueError(
-            f"Invalid queue {queue!r}. Add it to QUEUE_CONFIGS at the top of "
-            "slurm_launch.py for your cluster."
-        )
-    queue_config = QUEUE_CONFIGS[queue]
+    if not isinstance(queue, str) or not queue or any(c.isspace() for c in queue):
+        raise ValueError("Expected a queue alias or partition name.")
+    queue_config = QUEUE_CONFIGS.get(queue, {"partition": queue})
     return (
         queue_config.get("account"),
         queue_config.get("partition"),
