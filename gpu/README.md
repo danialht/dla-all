@@ -188,20 +188,51 @@ cd /path/to/assignments
 uv run python -m gpu.local_default_train
 ```
 
-After that works, you can use the shared launcher
-[../slurm_launch.py](../slurm_launch.py) for experiment grids. For a new cluster,
-open that file and edit the `Slurm customization block` near the top.
+For training arrays, use [the experiment launcher](../experiments/launch_slurm.py)
+from the repository root. Define partitions, accounts and QoS in experiment
+scripts. The submitting interpreter and checkout must be visible on compute nodes.
+
+```bash
+uv run python -m experiments.launch_slurm smoke --dry-run
+uv run python -m experiments.launch_slurm smoke
+uv run --env-file .env python -m experiments.launch_slurm default
+uv run python -m experiments.launch_slurm lr --shared --max-parallel 2 --dry-run
+```
+
+The default run uses the full training recipe and online W&B logging. Set
+`WANDB_BASE_URL`, `WANDB_ENTITY`, `WANDB_PROJECT`, and `WANDB_API_KEY` in the
+private repo-local `.env` (mode 600). The default command uses `data/` and
+`ckpts/` under the checkout unless overridden by `DL_ALCHEMY_DATA_DIR` and
+`DL_ALCHEMY_SCRATCH_ROOT`.
+
+The smoke run uses 256 training sequences with W&B disabled. For the LR sweep,
+set `WANDB_ENTITY`, `WANDB_PROJECT` and either `WANDB_API_KEY` or a private
+`.wandb.key` file (mode 600). The `a5` and `a6` commands use their own trainers.
+For A6, set `A6_REFERENCE_ROOT` per the [A6 guide](../experiments/a6_generalization/README.md).
+
+Pass configurations and a `SlurmConfig` to `slurm_train.launch_training_jobs`.
+The default worker is `train.train`. Supply `worker=...` for an importable
+function taking one configuration. Keep the manifest under `temp_scripts/`
+and the checkout available until all tasks finish. Logs go to
+`slurmjobs/%A_%a.log`. Data and checkpoints follow the local settings above.
+Explicit `data_dir` and `scratch_dir` override the data location and the parent
+directory for logs and checkpoints, respectively.
+
+### Legacy function-call launcher
+
+For [slurm_launch.py](../slurm_launch.py), register queue aliases in your
+experiment script before calling `launch_job`.
 
 The most likely fields to change are:
 
 ```python
-QUEUE_CONFIGS = {
-    "gpu": {"account": None, "partition": "gpu", "gpu_request": "gres"},
-}
+import slurm_launch
+from experiments.launch_slurm import TORRALBA
 
-ENV_SETUP_COMMANDS = ""  # Example: "module load cuda/12.1"
+slurm_launch.QUEUE_CONFIGS["gpu"] = dict(partition=TORRALBA.partition, account=TORRALBA.account)
+slurm_launch.ENV_SETUP_COMMANDS = ""  # Example: "module load cuda/12.1"
 
-LOCAL_SLURM_CONFIG = {
+slurm_launch.LOCAL_SLURM_CONFIG.update({
     "repo_dir": "/path/to/assignments",
     "slurm_log_dir": "/path/to/slurm_logs",
     "temp_script_dir": "/path/to/temp_scripts",
@@ -209,7 +240,7 @@ LOCAL_SLURM_CONFIG = {
     "uv_project_environment": "/path/to/.venv",
     "uv_cache_dir": "/path/to/uv_cache",
     "slurm_exclude": "",
-}
+})
 ```
 
 Use your cluster's real partition/account names. If your cluster does not use
