@@ -12,5 +12,6 @@ slurmjobs/
 .env
 .env.*
 .wandb.secret.env
+.wandb.key
 .venv/
 wandb/
